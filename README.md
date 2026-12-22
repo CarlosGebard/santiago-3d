@@ -37,3 +37,6 @@ Este prototipo es un **mapa urbano extruido (2.5D/3D) y NO fotogrametría ultrar
 6. Telemetría, CDN, culling, QA móvil, accesibilidad y documentación legal.
 
 Ver `docs/ARCHITECTURE.md` para detalles.
+
+## V0.2 — Cesium free flight
+Motor CesiumJS, cámara libre WASD/QE, arrastre para mirar y controles táctiles. Datos locales de nueve teselas OpenFreeMap (OSM); cobertura parcial, geometría extruida y plano de referencia fijo de 570 m, NO terreno medido ni vistas verificadas. Imágenes Esri externas, sujetas a revisión de licencia para producción. No hay fotogrametría ni streaming 3D Tiles todavía. El selector de altura es relativo al plano de referencia, no al piso real. Los datos locales permiten visualizar geometría sin depender de solicitudes de teselas en el teléfono. Revisar cobertura y atribución antes de distribución comercial.

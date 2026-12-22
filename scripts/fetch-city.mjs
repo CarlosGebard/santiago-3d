@@ -1,0 +1,6 @@
+import {VectorTile} from '@mapbox/vector-tile';import {PbfReader} from 'pbf';import fs from 'node:fs/promises';
+const z=14,n=2**z;const xy=(lon,lat)=>[Math.floor((lon+180)/360*n),Math.floor((1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2*n)];
+const [x0,y0]=xy(-70.627,-33.402),[x1,y1]=xy(-70.582,-33.438);
+const meta=await (await fetch('https://tiles.openfreemap.org/planet')).json();const features=[];let count=0;
+for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){const url=meta.tiles[0].replace('{z}',z).replace('{x}',x).replace('{y}',y);const r=await fetch(url);if(!r.ok)throw Error(r.status+' '+url);const tile=new VectorTile(new PbfReader(new Uint8Array(await r.arrayBuffer())));for(const name of ['building','transportation','water','park']){const layer=tile.layers[name];if(!layer)continue;for(let i=0;i<layer.length;i++){const f=layer.feature(i).toGeoJSON(x,y,z);if(name==='building'&&f.properties.hide_3d)continue;f.properties={kind:name,h:f.properties.render_height??null,b:f.properties.render_min_height??0,class:f.properties.class??null};features.push(f)}}count++;console.log('tile',x,y,features.length)}
+await fs.writeFile('public/geo/city.json',JSON.stringify({type:'FeatureCollection',features}));console.log('saved',count,'tiles',features.length);

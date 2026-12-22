@@ -1,0 +1,1 @@
+{"features":[{"geometry":{"type":"LineString","coordinates":[[-70.640153,-33.450063],[-70.640346,-33.449508]]},"properties":{"kind":"transportation","h":null,"b":0,"class":"minor"}},{"geometry":{"type":"LineString","coordinates":[[-70.642197,-33.450063],[-70.640346,-33.449508],[-70.63907,-33.44919]]},"properties":{"kind":"transportation","h":null,"b":0,"class":"secondary"}}]}
