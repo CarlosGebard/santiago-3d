@@ -516,6 +516,8 @@ export function createMap(
       }
       refresh();
       addBaseImagery();
+      // Si hay tileset fotorreal configurado, es el modo principal por defecto
+      if (tilesetUrl) setPhotorealMode(true);
       // Mantener el loader hasta que los primeros tiles (terreno + imagen) estén listos
       const started = performance.now();
       const readyPoll = window.setInterval(() => {
