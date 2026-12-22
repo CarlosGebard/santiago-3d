@@ -7,4 +7,5 @@ dist
 coverage
 playwright-report
 public/cesium/
+public/buildings/
 *.tsbuildinfo
