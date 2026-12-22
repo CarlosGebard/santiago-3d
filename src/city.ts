@@ -14,6 +14,21 @@ let elevation = (lng: number, lat: number) => {
 
 export type ChunkIndexEntry = { id: string; lng: number; lat: number; count: number };
 
+export type HeroEntry = {
+  id: string;
+  title?: string;
+  lng: number;
+  lat: number;
+  alt?: number;
+  url: string;
+  viewHeight?: number;
+  heading?: number;
+  pitch?: number;
+  range?: number;
+  targetHeight?: number;
+  radius?: number;
+};
+
 export type CityMap = {
   viewer: C.Viewer;
   remove: () => void;
@@ -23,6 +38,7 @@ export type CityMap = {
   jump: (lng: number, lat: number, h: number, heading: number, pitch: number) => void;
   setPhotoreal: (on: boolean) => void;
   isPhotoreal: () => boolean;
+  flyToHero: (id: string) => void;
 };
 
 export const photorealConfigured = () => Boolean(import.meta.env.VITE_PHOTOREAL_TILESET_URL);
@@ -56,10 +72,18 @@ export function createMap(
   const baseScale = Math.min(1, 1.5 / window.devicePixelRatio);
   let resScale = baseScale;
   viewer.resolutionScale = resScale;
+
+  // Modo fotorreal (Google 3D Tiles, opcional vía env)
+  const tilesetUrl = import.meta.env.VITE_PHOTOREAL_TILESET_URL as string | undefined;
+  let photorealOn = false;
+  let tileset: C.Cesium3DTileset | null = null;
+  let tilesetLoading: Promise<C.Cesium3DTileset | null> | null = null;
   viewer.scene.globe.baseColor = C.Color.fromCssColorString('#a6b5a4');
   // Balance detalle/fluidez del terreno procedural (más alto = menos tiles y más FPS)
   viewer.scene.globe.maximumScreenSpaceError = window.innerWidth < 700 ? 5 : 4;
   viewer.scene.screenSpaceCameraController.enableInputs = false;
+  // Antialiasing barato (FXAA) para bordes suaves sin MSAA costoso
+  viewer.scene.postProcessStages.fxaa.enabled = true;
 
   // Iluminación diurna fija: hace consistente el sombreado de los modelos 3D locales
   viewer.clock.shouldAnimate = false;
@@ -171,6 +195,21 @@ export function createMap(
       setPhotorealMode(on).catch((e) => console.warn('Photoreal toggle failed', e));
     },
     isPhotoreal: () => photorealOn,
+    flyToHero(id: string) {
+      const h = heroes.find((x) => x.id === id) || heroes[0];
+      if (!h) return;
+      ensureHero(h);
+      if (photorealOn) setPhotorealMode(false).catch((e) => console.warn(e));
+      const target = C.Cartesian3.fromDegrees(h.lng, h.lat, (h.alt ?? 0) + (h.targetHeight ?? 10));
+      cam.lookAt(
+        target,
+        new C.HeadingPitchRange(rad(h.heading ?? 200), rad(h.pitch ?? -12), h.range ?? 60),
+      );
+      cam.lookAtTransform(C.Matrix4.IDENTITY);
+      heading = cam.heading;
+      pitch = cam.pitch;
+      container.dataset.heroTarget = id;
+    },
     remove() {
       cancelAnimationFrame(frame);
       clearInterval(timer);
@@ -193,9 +232,10 @@ export function createMap(
       const fps = (fpsFrames * 1000) / (t - fpsWindowStart);
       fpsFrames = 0;
       fpsWindowStart = t;
-      if (document.visibilityState === 'visible' && fps > 5) {
-        if (fps < 42 && resScale > 0.55) {
-          resScale = Math.max(0.55, resScale - 0.08);
+      // En modo fotorreal priorizamos nitidez: no se baja la resolución de render
+      if (!photorealOn && document.visibilityState === 'visible' && fps > 5) {
+        if (fps < 42 && resScale > 0.7) {
+          resScale = Math.max(0.7, resScale - 0.08);
           viewer.resolutionScale = resScale;
         } else if (fps > 57 && resScale < baseScale) {
           resScale = Math.min(baseScale, resScale + 0.04);
@@ -270,11 +310,50 @@ export function createMap(
   let chunkIds = new Set<string>();
   let timer = 0;
 
-  // Modo fotorreal (Google 3D Tiles, opcional vía env)
-  const tilesetUrl = import.meta.env.VITE_PHOTOREAL_TILESET_URL as string | undefined;
-  let photorealOn = false;
-  let tileset: C.Cesium3DTileset | null = null;
-  let tilesetLoading: Promise<C.Cesium3DTileset | null> | null = null;
+  // Hero assets (fotogrametría / modelos de alta calidad)
+  let heroes: HeroEntry[] = [];
+  const heroModels = new Map<string, C.Model>();
+  const heroPending = new Set<string>();
+
+  function ensureHero(h: HeroEntry) {
+    if (heroModels.has(h.id) || heroPending.has(h.id)) return;
+    heroPending.add(h.id);
+    const origin = C.Cartesian3.fromDegrees(h.lng, h.lat, h.alt ?? 0);
+    C.Model.fromGltfAsync({
+      url: h.url,
+      modelMatrix: C.Transforms.eastNorthUpToFixedFrame(origin),
+      // La textura de fotogrametría ya trae luz horneada: render sin iluminación extra
+      customShader: new C.CustomShader({ lightingModel: C.LightingModel.UNLIT }),
+    })
+      .then((m) => {
+        if (viewer.isDestroyed()) {
+          m.destroy();
+          return;
+        }
+        viewer.scene.primitives.add(m);
+        heroModels.set(h.id, m);
+        container.dataset.hero = String(heroModels.size);
+      })
+      .catch((e) => {
+        container.dataset.heroError = String(e);
+        console.warn('Hero unavailable', h.id, e);
+      })
+      .finally(() => heroPending.delete(h.id));
+  }
+
+  function refreshHeroes() {
+    if (!heroes.length) return;
+    const p = cam.positionCartographic;
+    const lng = C.Math.toDegrees(p.longitude);
+    const lat = C.Math.toDegrees(p.latitude);
+    for (const h of heroes) {
+      const d = Math.hypot(
+        (h.lng - lng) * 111320 * Math.cos((lat * Math.PI) / 180),
+        (h.lat - lat) * 110540,
+      );
+      if (d < (h.radius ?? 1500)) ensureHero(h);
+    }
+  }
 
   function removeChunk(id: string) {
     const model = models.get(id);
@@ -397,6 +476,7 @@ export function createMap(
     for (const id of [...models.keys()]) if (!ids.has(id)) removeChunk(id);
     for (const id of [...roads.keys()]) if (!ids.has(id)) removeChunk(id);
     for (const i of wanted) if (!models.has(i.id) && !pending.has(i.id)) loadChunk(i.id);
+    refreshHeroes();
   }
 
   async function ensureTileset() {
@@ -404,7 +484,7 @@ export function createMap(
     if (!tilesetUrl) return null;
     if (!tilesetLoading) {
       tilesetLoading = C.Cesium3DTileset.fromUrl(tilesetUrl, {
-        maximumScreenSpaceError: window.innerWidth < 700 ? 32 : 16,
+        maximumScreenSpaceError: window.innerWidth < 700 ? 24 : 6,
         cacheBytes: window.innerWidth < 700 ? 96 * 1024 * 1024 : 256 * 1024 * 1024,
         maximumCacheOverflowBytes: 64 * 1024 * 1024,
         showCreditsOnScreen: true,
@@ -430,6 +510,9 @@ export function createMap(
       if (photorealOn) return;
       photorealOn = true;
       clearInterval(timer);
+      timer = 0;
+      resScale = baseScale;
+      viewer.resolutionScale = baseScale;
       const t = await ensureTileset();
       if (!t) {
         photorealOn = false;
@@ -468,11 +551,15 @@ export function createMap(
     fetch('/buildings/manifest.json')
       .then((r) => (r.ok ? r.json() : null))
       .catch(() => null),
+    fetch('/hero/heroes.json')
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null),
   ])
-    .then(([idx, t, manifest]) => {
+    .then(([idx, t, manifest, heroList]) => {
       if (viewer.isDestroyed()) return;
       index = idx;
       chunkIds = new Set<string>((manifest?.chunks || []).map((c: { id: string }) => c.id));
+      heroes = Array.isArray(heroList) ? heroList : [];
       if (t.values.every((v: number) => v > -100 && v < 7000)) {
         elevation = (lng, lat) => {
           const fx = Math.max(0, Math.min(t.width - 1, ((lng - t.west) / (t.east - t.west)) * (t.width - 1)));

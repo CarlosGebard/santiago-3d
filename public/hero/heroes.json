@@ -1,0 +1,15 @@
+[
+  {
+    "id": "aukerman",
+    "title": "Aukerman Park (Ohio, EE.UU.) · fotogrametría ODM, CC0",
+    "lng": -81.753355,
+    "lat": 41.304554,
+    "alt": 0,
+    "url": "/hero/aukerman.glb",
+    "range": 55,
+    "heading": 200,
+    "pitch": -12,
+    "targetHeight": 8,
+    "radius": 1500
+  }
+]

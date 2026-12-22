@@ -446,9 +446,10 @@ function buildChunk(features, originLng, originLat, baseElev, elevation) {
 
       const base = grp.pos.length / 3;
       // 4 vértices: A_bottom, B_bottom, B_top, A_top
-      // glTF es Y-up: (east, north, up) -> (x, z, -y)
-      grp.pos.push(x1, z0, -y1,  x2, z0, -y2,  x2, zTop, -y2,  x1, zTop, -y1);
-      for (let k = 0; k < 4; k++) grp.nor.push(nx, 0, -ny);
+      // Cesium Model mapea glTF (x,y,z) -> ENU (z,x,y); para ENU (east, north, up)
+      // el glTF debe ser (x=north, y=up, z=east)
+      grp.pos.push(y1, z0, x1,  y2, z0, x2,  y2, zTop, x2,  y1, zTop, x1);
+      for (let k = 0; k < 4; k++) grp.nor.push(ny, 0, nx);
       grp.uv.push(u0, v0,  u1, v0,  u1, v1,  u0, v1);
       // dos triángulos con winding CCW visto desde afuera
       grp.idx.push(base, base + 1, base + 3,  base + 1, base + 2, base + 3);
@@ -504,7 +505,7 @@ function buildChunk(features, originLng, originLat, baseElev, elevation) {
       const nPts = flat.length / 2;
       for (let i = 0; i < nPts; i++) {
         const x = flat[i * 2], y = flat[i * 2 + 1];
-        roof.pos.push(x, zTop, -y);
+        roof.pos.push(y, zTop, x);
         roof.nor.push(0, 1, 0);
         roof.uv.push(x / 8, y / 8);
       }
